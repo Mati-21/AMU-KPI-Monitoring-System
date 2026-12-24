@@ -16,8 +16,8 @@ const sanitizeAuthState = (rawAuth) => {
     isAuthenticated: Boolean(user),
     isMaintenance: rawAuth.isMaintenance || false,
     systemSettings: rawAuth.systemSettings || {
-      displayName: 'AMU KPI Monitoring System',
-      orgName: 'ArbaMinch University',
+      displayName: 'KPI Monitoring System',
+      orgName: '',
       systemLogo: null
     },
   };
@@ -48,8 +48,8 @@ const initialState = persistedAuth || {
   isAuthenticated: false,
   isMaintenance: false,
   systemSettings: {
-    displayName: 'AMU KPI Monitoring System',
-    orgName: 'ArbaMinch University',
+    displayName: 'KPI Monitoring System',
+    orgName: '',
     systemLogo: null
   },
 };

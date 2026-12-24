@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { BadgeCheck, Flag } from 'lucide-react';
 
 import { Badge } from '../../../shared/components/ui/Badge';
 import Button from '../../../shared/components/ui/Button';
 import { apiErrorMessage } from '../../../shared/lib/apiError';
 import { useCan } from '../../03-access-control/hooks/useCan';
+import { formatDate } from '../../02-offices/lib/officeTree';
 import RecordTable from '../../04-kpi-catalog/components/RecordTable';
 import { useAllKpis, useContract } from '../hooks/useContracts';
 import { unitText } from '../../07-performance/lib/sheetRules';
-import { assignableKpis, assignmentActions, holderName, isApproved, isFlagged, isOpen, isStaffContract, measureText, nextStep, rejectedRow, sourceContractOf, statusLabel } from '../lib/contractRules';
+import { assignableKpis, assignmentActions, holderName, isApproved, isFlagged, isOpen, isStaffContract, measureText, nextStep, personName, rejectedRow, sourceContractOf, statusLabel } from '../lib/contractRules';
 import AssignmentActions from './AssignmentActions';
 import AssignmentFormDialog from './AssignmentFormDialog';
 import ContractActions from './ContractActions';
@@ -56,7 +57,9 @@ const ContractDetail = ({ contractId, contracts }) => {
       label: 'KPI',
       render: (row) => (
         <>
-          {row.kpi.name}
+          <Link to={`/contracts/${contract.id}/kpi/${row.id}`} className="font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title="See the details of this KPI">
+            {row.kpi.name}
+          </Link>
           {row.reviewComment && (
             <p className="flex items-start gap-1 whitespace-normal text-xs text-red-500">
               {isFlagged(row) && <Flag className="mt-0.5 h-3 w-3 shrink-0" role="img" aria-label="Flagged" />}
@@ -82,7 +85,21 @@ const ContractDetail = ({ contractId, contracts }) => {
     !isStaff && {
       label: 'Shared',
       render: (row) => {
-        if (!row.sharing?.shareable) return <span className="text-xs text-muted-foreground">{UNDIVIDED[row.sharing?.method] ?? 'Same target'}</span>;
+        if (!row.sharing?.shareable) {
+          // Not divided by amounts: every office below gets the same target, and the office keeps it whole or not at all
+          const { keptWhole, heldBy = [] } = row.sharing ?? {};
+          return (
+            <div className="space-y-1">
+              <p className="text-xs text-muted-foreground">{UNDIVIDED[row.sharing?.method] ?? 'Same target'}</p>
+              {isApproved(row) && keptWhole && <p className="text-xs font-medium text-foreground">Kept by this office{heldBy.length ? `: ${heldBy.map((part) => part.person.name).join(', ')}` : ', nobody holds it yet'}</p>}
+              {isApproved(row) && canKeep && (
+                <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setKeeping(row)}>
+                  {keptWhole ? 'Change Keep' : 'Keep for Our Office'}
+                </Button>
+              )}
+            </div>
+          );
+        }
         if (!isApproved(row)) return '-';
         const { parentAmount, distributed, retained } = row.sharing;
         const left = Math.round((parentAmount - distributed - retained) * 10000) / 10000;
@@ -113,9 +130,10 @@ const ContractDetail = ({ contractId, contracts }) => {
     <>
       <div className="space-y-3 rounded-lg border border-border bg-card p-4">
         <h2 className="text-base font-semibold text-foreground">{isStaff ? `${holderName(contract)}, ${contract.office.name}` : contract.office.name}</h2>
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
           <Fact label="Fiscal Year">{contract.fiscalYear.name}</Fact>
           <Fact label="Assigned By">{isStaff ? `${contract.office.name} (staff contract)` : contract.assigningOffice?.name ?? 'Self Contract'}</Fact>
+          <Fact label="Created By">{contract.createdBy ? `${personName(contract.createdBy)}, ${formatDate(contract.createdAt)}` : 'Not recorded'}</Fact>
           <Fact label="Status">
             <Badge variant="outline">{statusLabel(contract.status)}</Badge>
           </Fact>

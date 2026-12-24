@@ -21,6 +21,8 @@ export const LINE_INCLUDE = {
   targets: { include: { effectiveFromPeriod: { select: { startDate: true } } }, orderBy: { versionNo: 'desc' } },
   weights: { orderBy: { versionNo: 'desc' } },
   allocationsGiven: { where: { allocationType: 'RETAINED' }, select: { allocatedAmount: true } },
+  // Every office the KPI was passed to, signed or not yet: it is passed down from the moment it is assigned
+  _count: { select: { children: { where: { status: { not: 'CANCELLED' } } } } },
   children: {
     where: { status: { in: APPROVED_STATUSES } },
     select: {
@@ -55,6 +57,12 @@ export const dueAssignments = (contractId, period) =>
     include: LINE_INCLUDE,
     orderBy: { kpi: { name: 'asc' } },
   });
+
+/**
+ * Whether the KPI was passed to any office below. Such an office does not type the KPI's figure unless it kept part;
+ * it does not wait for the offices below to sign first.
+ */
+export const hasOfficesBelow = (assignment) => (assignment._count?.children ?? assignment.children.length) > 0;
 
 export const isDirectEntry = (assignment, period) => assignment.reportingFrequencyId === period.frequencyId;
 
@@ -163,7 +171,7 @@ const resolveFromOfficeWork = async (assignment, period, directRow) => {
   const retainsWork = assignment.allocationsGiven.some((row) => toNumber(row.allocatedAmount) > 0);
   // Bottom offices and offices that kept part of the target do their own work. They type its figure, unless their
   // people hold the KPI, whose results make it up.
-  const doesOwnWork = children.length === 0 || retainsWork;
+  const doesOwnWork = !hasOfficesBelow(assignment) || retainsWork;
   const needsOwnFigure = doesOwnWork && !fromStaff;
   return {
     direct,
@@ -175,7 +183,8 @@ const resolveFromOfficeWork = async (assignment, period, directRow) => {
     scorePercent,
     needsOwnFigure,
     retained: assignment.allocationsGiven.reduce((sum, row) => sum + (toNumber(row.allocatedAmount) ?? 0), 0),
-    isComplete: children.every((child) => child.isComplete) && staff.every((part) => part.isComplete) && (!needsOwnFigure || Boolean(direct) || scorePercent !== null),
+    // Offices that have not signed yet have nothing to report, so the KPI is not complete until they have
+    isComplete: (assignment._count?.children ?? children.length) === children.length && children.every((child) => child.isComplete) && staff.every((part) => part.isComplete) && (!needsOwnFigure || Boolean(direct) || scorePercent !== null),
   };
 };
 
@@ -192,4 +201,4 @@ export const resultSoFar = async (assignment, period, fiscalYearStart, currentTo
   return rollUpPeriods(assignment.kpi, [...earlier.map(toResult), currentTotal]);
 };
 
-export default { LINE_INCLUDE, dueAssignments, isDirectEntry, versionFor, toResult, resolveResult, resultSoFar };
+export default { LINE_INCLUDE, dueAssignments, hasOfficesBelow, isDirectEntry, versionFor, toResult, resolveResult, resultSoFar };

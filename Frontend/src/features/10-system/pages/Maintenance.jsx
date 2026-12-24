@@ -5,8 +5,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { api } from '../../../shared/api/axios';
 import { setMaintenance } from '../../01-identity/store/authSlice';
+import useBranding from '../../../shared/hooks/useBranding';
 
 const Maintenance = () => {
+  const { orgName, systemName } = useBranding();
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const [checking, setChecking] = useState(false);
@@ -84,7 +86,7 @@ const Maintenance = () => {
       </div>
 
       <div className="mt-16 text-xs text-muted-foreground uppercase tracking-widest font-bold opacity-50">
-        ArbaMinch University KPI Monitoring System
+        {[orgName, systemName].filter(Boolean).join(' ')}
       </div>
       </div>
     </div>

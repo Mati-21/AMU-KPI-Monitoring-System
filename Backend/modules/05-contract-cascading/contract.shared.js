@@ -58,6 +58,39 @@ export const assertWorksOnContract = async (actor, code, contract) => {
   throw forbidden(isStaffContract(contract) ? 'Only the person this contract belongs to can do this' : `You need ${code} authority over the receiving office`);
 };
 
+// ===== Signing and rejecting =====
+// The receiving side signs a contract or sends it back, and nobody else: not the office that sent it, even where its
+// authority reaches the receiving office. Where the university requires separate approvers, the person who created the
+// contract does not do it either.
+
+/**
+ * The offices a person signs contracts for: where each contract:acknowledge role applies, without the offices below it.
+ */
+export const contractSignOffices = (actor) => new Set(actor.access.grants.filter((grant) => grant.code === PERMISSIONS.CONTRACT_ACKNOWLEDGE || grant.code === SUPER_ADMIN_PERMISSION).map(ownOfficeOf));
+
+// On a staff contract only its person; on an office contract the receiving office itself. A Super Admin can for any.
+export const signsFor = (actor, contract) => (isStaffContract(contract) ? isOwnStaffContract(actor, contract) : actor.access.isSuperAdmin || contractSignOffices(actor).has(contract.officeId));
+
+/**
+ * Whether the person built this contract and may not also sign or reject it. A person always signs their own staff
+ * contract, and a top office signs its own contract, because nobody else can.
+ */
+export const blockedAsCreator = async (actor, contract) =>
+  Boolean(contract.createdByPersonId) &&
+  contract.createdByPersonId === actor.personId &&
+  Boolean(contract.assigningOfficeId) &&
+  !isOwnStaffContract(actor, contract) &&
+  Boolean(await getSetting('kpi', 'require_separate_approver'));
+
+export const canSignContract = async (actor, contract) => signsFor(actor, contract) && !(await blockedAsCreator(actor, contract));
+
+export const assertCanSignContract = async (actor, contract) => {
+  if (!signsFor(actor, contract)) {
+    throw forbidden(isStaffContract(contract) ? 'Only the person this contract belongs to can do this' : `Only ${contract.office?.name ?? 'the receiving office'} signs or rejects its contract, not the office that sent it`);
+  }
+  if (await blockedAsCreator(actor, contract)) throw forbidden('The person who created this contract cannot also sign or reject it');
+};
+
 /**
  * Where the university requires it, the person who prepared something cannot also approve it.
  */

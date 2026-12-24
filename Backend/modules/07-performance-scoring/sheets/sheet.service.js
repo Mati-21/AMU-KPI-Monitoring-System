@@ -12,7 +12,7 @@ import { EDITABLE_STATUSES } from '../reports/reportValue.service.js';
 import { rollUpPeriods } from '../rules/aggregation.rules.js';
 import { calculateAchievement } from '../rules/achievement.rules.js';
 import { loadScoringSettings, previewLines } from '../scoring/scoring.service.js';
-import { LINE_INCLUDE, resolveResult, toResult } from '../scoring/result.service.js';
+import { LINE_INCLUDE, hasOfficesBelow, resolveResult, toResult } from '../scoring/result.service.js';
 
 /**
  * Module 07 — The two year views of an office's performance:
@@ -61,7 +61,7 @@ const rowOf = (assignment) => ({
   target: assignment.targets[0] ?? null,
   frequencyId: assignment.reportingFrequencyId,
   frequencyName: assignment.reportingFrequency?.name ?? null,
-  hasOfficesBelow: assignment.children.length > 0,
+  hasOfficesBelow: hasOfficesBelow(assignment),
   heldByStaff: assignment.staffParts.length > 0,
   kept: assignment.allocationsGiven.reduce((sum, row) => sum + (toNumber(row.allocatedAmount) ?? 0), 0),
 });
@@ -318,15 +318,15 @@ export const getYearReport = async ({ fiscalYearId, officeId, contractId } = {},
     }
 
     const kept = assignment.allocationsGiven.some((row) => toNumber(row.allocatedAmount) > 0);
-    const doesOwnWork = assignment.children.length === 0 || kept;
+    const doesOwnWork = !hasOfficesBelow(assignment) || kept;
     if (doesOwnWork) {
       hasOwnWork = true;
       const own = await yearFigures(assignment.id, assignment.reportingFrequencyId, kpi, 'DIRECT', year);
       cells[ownKey] = own.result;
       paces[ownKey] = own.pace;
-      // An office that passed part of the target down is judged on the part it kept, and only where that is a plain amount
-      const keptTarget = assignment.children.length === 0 ? assignment.targets[0] : kpi.isAdditive && kept ? { value: assignment.allocationsGiven.reduce((sum, row) => sum + (toNumber(row.allocatedAmount) ?? 0), 0) } : null;
-      percents[ownKey] = percentOf(kpi, assignment.children.length === 0 ? assignment.baselines[0] : null, keptTarget, cells[ownKey], settings);
+      // An office that passed part of the target down is judged on the part it kept: an amount, or for a KPI kept whole the same target
+      const keptTarget = !hasOfficesBelow(assignment) ? assignment.targets[0] : kept ? (kpi.isAdditive ? { value: assignment.allocationsGiven.reduce((sum, row) => sum + (toNumber(row.allocatedAmount) ?? 0), 0) } : assignment.targets[0]) : null;
+      percents[ownKey] = percentOf(kpi, !hasOfficesBelow(assignment) ? assignment.baselines[0] : null, keptTarget, cells[ownKey], settings);
     }
     const notes = (await approvedRows(assignment.id, 'DIRECT', year)).filter((row) => row.note).sort((a, b) => b.report.reportingPeriod.endDate - a.report.reportingPeriod.endDate);
     const totalFigures = await yearFigures(assignment.id, assignment.reportingFrequencyId, kpi, 'TOTAL', year);

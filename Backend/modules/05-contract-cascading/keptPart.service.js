@@ -5,15 +5,15 @@ import { badRequest, conflict } from '../../utils/httpError.js';
 import { parseUuid } from '../../utils/validation.js';
 import { getSetting } from '../10-system-governance/system.service.js';
 import { cancelAssignment } from './assignment.service.js';
-import { loadSharing, saveKept } from './allocation.service.js';
+import { loadSharing, parentTarget, saveKept } from './allocation.service.js';
 import { ensureStaffContract } from './contract.service.js';
 import { ASSIGNMENT_INCLUDE, OPEN_CONTRACT_STATUSES, PERSON_REF, addVersion, getAssignmentOrThrow } from './contract.shared.js';
-import { numericValue, toNumber } from './measurement.js';
+import { toNumber } from './measurement.js';
 
 /**
  * Module 05 — Who does the part of a KPI an office keeps. Keeping part of a received KPI names a person to do it: by
  * default whoever heads the office today. The KPI goes on that person's staff contract for the year, which is made if
- * they have none, with the kept amount as their improvement. Their results then add up into the office's own figure.
+ * they have none, with the kept amount as their target. Their results then add up into the office's own figure.
  * The KPI starts with no weight, so the person sets the weights of the whole contract before it is sent.
  */
 
@@ -56,27 +56,26 @@ const heldParts = (assignmentId) =>
   });
 
 /**
- * The person's target: the office's baseline moved by the kept amount, the same way a share is given to an office below.
+ * The person's target: the part of the office's target that the office kept, or for a KPI kept whole the same target
+ * as the office's own.
  */
-const targetFor = (assignment, kept) => {
-  const { kpi } = assignment;
-  const start = numericValue(kpi, assignment.baselines[0]);
-  const value = round4(kpi.direction === 'LOWER_IS_BETTER' ? start - kept : start + kept);
-  if (value < 0) throw badRequest(`Starting from ${start}, a reduction of ${kept} would go below zero`);
-  return value;
+const targetFor = (assignment, kept, whole) => {
+  if (whole) return parentTarget(assignment);
+  if (!(kept > 0)) throw badRequest(`The kept part of "${assignment.kpi.name}" must be above 0`);
+  return { value: round4(kept) };
 };
 
 /**
  * Everything that can stop the kept part going onto the holder's contract, checked before anything is saved.
  */
-const checkHold = async (assignment, holder, kept, held) => {
+const checkHold = async (assignment, holder, kept, held, whole) => {
   const other = held.find((part) => part.contract.personId !== holder.id);
   if (other) throw conflict(`${fullName(other.contract.person)} already holds this part of "${assignment.kpi.name}". Lower it to 0 first, then keep it for ${fullName(holder)}`);
 
   const mine = held.find((part) => part.contract.personId === holder.id);
-  const target = targetFor(assignment, kept);
+  const target = targetFor(assignment, kept, whole);
   if (mine) {
-    if (!OPEN.includes(mine.contract.status) && toNumber(mine.targets[0]?.value) !== target) {
+    if (!whole && !OPEN.includes(mine.contract.status) && toNumber(mine.targets[0]?.value) !== target.value) {
       throw conflict(`${fullName(holder)}'s contract is already ${mine.contract.status.toLowerCase()}, so the kept amount of "${assignment.kpi.name}" cannot change there`);
     }
     return;
@@ -87,32 +86,32 @@ const checkHold = async (assignment, holder, kept, held) => {
   }
 };
 
-const baselineCopy = (baseline, actor) => ({
-  baselineStatus: baseline.baselineStatus,
-  value: baseline.value,
-  numerator: baseline.numerator,
-  denominator: baseline.denominator,
-  scaleLevelId: baseline.scaleLevelId,
-  currencyId: baseline.currencyId,
-  unknownJustification: baseline.unknownJustification,
-  verifiedByPersonId: baseline.verifiedByPersonId,
-  verifiedAt: baseline.verifiedAt,
+// The office's baseline belongs to the whole KPI, not to the part kept, so the person's baseline is left unknown until
+// it is set. An unknown baseline is never treated as zero; the person's improvement is simply not worked out.
+const keptBaseline = (actor) => ({
+  baselineStatus: 'UNKNOWN',
+  unknownJustification: 'The office kept this part of its target. Enter a baseline if the part has one',
+  value: null,
+  numerator: null,
+  denominator: null,
+  scaleLevelId: null,
+  currencyId: null,
   createdByPersonId: actor.personId,
 });
 
 /**
  * Put the kept part on the holder's staff contract: add the KPI, or set its target again if it is already there.
  */
-const putOnContract = async (assignment, holder, kept, actor) => {
+const putOnContract = async (assignment, holder, kept, whole, actor) => {
   const { kpi } = assignment;
   const { contract } = await ensureStaffContract(assignment.contract.fiscalYearId, holder.id, assignment.contract.officeId, actor);
-  const targetValue = targetFor(assignment, kept);
-  const target = { value: targetValue, currencyId: kpi.measurementType === 'MONEY' ? kpi.currencyId : null, createdByPersonId: actor.personId };
+  const part = targetFor(assignment, kept, whole);
+  const target = { ...part, currencyId: kpi.measurementType === 'MONEY' ? kpi.currencyId : null, createdByPersonId: actor.personId };
   const existing = await prisma.kpiAssignment.findUnique({ where: { contractId_kpiId: { contractId: contract.id, kpiId: assignment.kpiId } }, include: ASSIGNMENT_INCLUDE });
 
   if (existing && existing.status !== 'CANCELLED') {
     // Already there: only its target follows the kept amount, and only while the contract is still being built
-    if (OPEN.includes(contract.status) && toNumber(existing.targets[0]?.value) !== targetValue) await prisma.kpiTarget.update({ where: { id: existing.targets[0].id }, data: { value: targetValue } });
+    if (OPEN.includes(contract.status) && !whole && toNumber(existing.targets[0]?.value) !== part.value) await prisma.kpiTarget.update({ where: { id: existing.targets[0].id }, data: { value: part.value } });
     return { contract, assignmentId: existing.id, created: false };
   }
 
@@ -123,7 +122,7 @@ const putOnContract = async (assignment, holder, kept, actor) => {
     maxOverAllocationPercent: await getSetting('kpi', 'default_max_over_allocation_percent'),
     createdByPersonId: actor.personId,
   };
-  const baseline = baselineCopy(assignment.baselines[0], actor);
+  const baseline = keptBaseline(actor);
   const saved = existing
     ? await prisma.$transaction(async (tx) => {
         await addVersion(tx, tx.kpiBaseline, existing.id, baseline);
@@ -153,14 +152,17 @@ const takeOffContract = async (held, actor) => {
  */
 export const keepPart = async (id, data = {}, actor) => {
   const assignment = await getAssignmentOrThrow(id);
-  const kept = Number(data.amount) || 0;
+  const before = (await loadSharing([assignment])).get(assignment.id);
+  // A KPI divided by amounts keeps an amount; any other is kept whole, or not at all
+  const whole = !before.shareable;
+  const kept = whole ? (data.keep === true ? 1 : 0) : Number(data.amount) || 0;
   const held = await heldParts(assignment.id);
-  const previous = toNumber((await loadSharing([assignment])).get(assignment.id).retained) ?? 0;
+  const previous = whole ? before.keptWhole : toNumber(before.retained) ?? 0;
 
   let holder = null;
   if (kept > 0) {
     holder = await resolveHolder(assignment, data.personId);
-    await checkHold(assignment, holder, kept, held);
+    await checkHold(assignment, holder, kept, held, whole);
   } else if (held.some((part) => !OPEN.includes(part.contract.status))) {
     const part = held.find((candidate) => !OPEN.includes(candidate.contract.status));
     throw conflict(`${fullName(part.contract.person)}'s contract is already ${part.contract.status.toLowerCase()}, so the kept part of "${assignment.kpi.name}" cannot be taken off it`);
@@ -171,7 +173,7 @@ export const keepPart = async (id, data = {}, actor) => {
 
   try {
     if (kept > 0) {
-      const placed = await putOnContract(assignment, holder, kept, actor);
+      const placed = await putOnContract(assignment, holder, kept, whole, actor);
       await auditAction(actor, {
         action: 'KPI_PART_GIVEN_TO_PERSON',
         entityType: 'kpi_assignment',
@@ -183,7 +185,7 @@ export const keepPart = async (id, data = {}, actor) => {
     }
   } catch (error) {
     // Do not leave the kept amount saved without a holder
-    await saveKept(id, { amount: previous }, actor).catch(() => {});
+    await saveKept(id, whole ? { keep: previous } : { amount: previous }, actor).catch(() => {});
     throw error;
   }
   const sharing = (await loadSharing([await getAssignmentOrThrow(id)])).get(id);

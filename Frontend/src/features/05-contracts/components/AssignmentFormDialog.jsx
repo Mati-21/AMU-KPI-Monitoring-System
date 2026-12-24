@@ -6,7 +6,7 @@ import { useFrequencies } from '../../04-kpi-catalog/hooks/useCatalog';
 import { usePeriods } from '../../06-reporting-periods/hooks/usePlanning';
 import { useNotification } from '../../09-notifications/context/NotificationContext';
 import { useSaveAssignment } from '../hooks/useContracts';
-import { assignmentPayload, changedPayload, defaultsForKpi, formFromAssignment, frequencyChoices, hasLevels, holderName, isStaffContract, measureText, shareFor, sharedTarget } from '../lib/contractRules';
+import { assignmentPayload, changedPayload, defaultsForKpi, formFromAssignment, frequencyChoices, hasLevels, holderName, isStaffContract, measureText, preferredShareMethod, shareFor, sharedTarget } from '../lib/contractRules';
 import AssignmentValueFields from './AssignmentValueFields';
 import ParentKpiSummary from './ParentKpiSummary';
 import ShareMethodField from './ShareMethodField';
@@ -32,7 +32,7 @@ const AssignmentFormDialog = ({ contract, assignment, kpi: editedKpi, parentCont
   // Only a KPI passed to an office below is shared; a staff contract's comes from the office's own contract
   const shareParent = isStaff ? null : parent;
   // While editing, the way the KPI above is shared counts until another is chosen here
-  const shareMethod = shareParent ? (form.shareMethod ?? shareParent.sharing?.method ?? 'CUSTOM') : undefined;
+  const shareMethod = shareParent ? (form.shareMethod || preferredShareMethod(shareParent.sharing)) : undefined;
   const current = shareParent ? { ...form, shareMethod } : form;
   const targetNote = kpi && shareParent ? sharedTarget(kpi, shareParent, shareMethod, current, contract.officeId) : null;
 

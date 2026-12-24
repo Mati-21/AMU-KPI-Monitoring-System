@@ -8,6 +8,7 @@ import { logout, setAuthLoading, setUser } from '../store/authSlice';
 import { applyPublicSettings } from '../../10-system/lib/publicSettings';
 import { normalizeAuthUser } from '../lib/authUser';
 import { useNotification } from '../../09-notifications/context/NotificationContext';
+import useBranding from '../../../shared/hooks/useBranding';
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 const IDLE_EVENTS = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'];
@@ -19,6 +20,7 @@ export const AuthBootstrap = ({ children }) => {
   const { notify } = useNotification();
   const isAuthenticated = useSelector((state) => state.auth.isAuthenticated);
   const systemSettings = useSelector((state) => state.auth.systemSettings);
+  const { systemName, logoUrl } = useBranding();
   const [checking, setChecking] = useState(true);
   const idleTimerRef = useRef(null);
   const hasLoggedOutRef = useRef(false);
@@ -50,6 +52,15 @@ export const AuthBootstrap = ({ children }) => {
     },
     [dispatch, navigate, notify, queryClient]
   );
+
+  // The browser tab shows the system name and the logo, so they follow the settings like everything else
+  useEffect(() => {
+    document.title = systemName;
+    const icon = document.querySelector("link[rel~='icon']");
+    if (!icon) return;
+    icon.removeAttribute('type');
+    icon.href = logoUrl || '/favicon.svg';
+  }, [systemName, logoUrl]);
 
   useEffect(() => {
     let mounted = true;
@@ -162,7 +173,7 @@ export const AuthBootstrap = ({ children }) => {
         
         <div className="mt-6 flex flex-col items-center gap-2">
           <h2 className="text-sm font-bold tracking-widest text-foreground uppercase">
-            {systemSettings?.orgShortName || systemSettings?.orgName || 'AMU'}
+            {systemSettings?.orgShortName || systemSettings?.orgName || systemSettings?.displayName || ''}
           </h2>
           <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest animate-pulse">
             Verifying Secure Session...

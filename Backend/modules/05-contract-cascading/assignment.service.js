@@ -14,7 +14,7 @@ import {
   assertAuthorityFromAbove,
   assertFrequencyFollowsAbove,
   assertSeparateApprover,
-  assertWorksOnContract,
+  assertCanSignContract,
   assertYearReportsFrequency,
   canSeeAssignment,
   formatAssignment,
@@ -22,8 +22,8 @@ import {
   isStaffContract,
   requireComment,
 } from './contract.shared.js';
-import { applyShareMethod, assertChildShare, loadShareContext, recordChildShare, releaseChildShare, resolveShareMethod, targetForShare } from './allocation.service.js';
-import { parseBaseline, parseTarget, parseWeight, requiredImprovement } from './measurement.js';
+import { applyShareMethod, assertChildShare, isDivisible, loadShareContext, loadSharing, recordChildShare, releaseChildShare, resolveShareMethod, targetForShare } from './allocation.service.js';
+import { numericValue, parseBaseline, parseTarget, parseWeight } from './measurement.js';
 
 /**
  * Module 05 — KPI assignments: a KPI on an office's contract, cascaded from the assignment above it.
@@ -101,15 +101,30 @@ export const getAssignmentById = async (id, actor) => {
   const assignment = await getAssignmentOrThrow(id);
   if (!(await canSeeAssignment(actor, assignment.contract, assignment.status))) throw notFound('Assignment not found');
 
-  const [baselines, targets, weights, parent] = await Promise.all([
-    prisma.kpiBaseline.findMany({ where: { assignmentId: assignment.id }, orderBy: { versionNo: 'desc' } }),
-    prisma.kpiTarget.findMany({ where: { assignmentId: assignment.id }, orderBy: { versionNo: 'desc' } }),
+  const { kpi } = assignment;
+  const [baselines, targets, weights, parent, theme, sharing] = await Promise.all([
+    prisma.kpiBaseline.findMany({ where: { assignmentId: assignment.id }, include: { scaleLevel: { select: { id: true, name: true } } }, orderBy: { versionNo: 'desc' } }),
+    prisma.kpiTarget.findMany({ where: { assignmentId: assignment.id }, include: { scaleLevel: { select: { id: true, name: true } } }, orderBy: { versionNo: 'desc' } }),
     prisma.kpiWeight.findMany({ where: { assignmentId: assignment.id }, orderBy: { versionNo: 'desc' } }),
+    // Where the KPI came from: the office above, with the baseline and target it was given
     assignment.parentAssignmentId
-      ? prisma.kpiAssignment.findUnique({ where: { id: assignment.parentAssignmentId }, select: { id: true, status: true, contract: { select: { office: { select: { id: true, name: true } } } } } })
+      ? prisma.kpiAssignment.findUnique({
+          where: { id: assignment.parentAssignmentId },
+          select: {
+            id: true,
+            status: true,
+            contract: { select: { office: { select: { id: true, name: true } } } },
+            baselines: { where: { isCurrent: true }, take: 1, include: { scaleLevel: { select: { id: true, name: true } } } },
+            targets: { where: { isCurrent: true }, take: 1, include: { scaleLevel: { select: { id: true, name: true } } } },
+          },
+        })
       : null,
+    kpi.themeId ? prisma.kpiTheme.findUnique({ where: { id: kpi.themeId }, select: { id: true, name: true, parent: { select: { id: true, name: true } } } }) : null,
+    loadSharing([assignment]),
   ]);
-  return { ...formatAssignment(assignment), parent, history: { baselines, targets, weights } };
+  // What defines the KPI itself and how its results are worked out, beyond the summary a contract list carries
+  const about = { theme, formula: kpi.formula, dataSource: kpi.dataSource, periodRollupMethod: kpi.periodRollupMethod, aggregationMethod: kpi.aggregationMethod, scoringMethod: kpi.scoringMethod };
+  return { ...formatAssignment(assignment), about, sharing: sharing.get(assignment.id), parent, history: { baselines, targets, weights } };
 };
 
 /**
@@ -173,8 +188,9 @@ export const createAssignment = async (contractId, data = {}, actor) => {
   const target = parseTarget(kpi, shared ?? data.target);
   const weight = parseWeight(data.weight);
   const personId = actor.personId;
-  const improvement = requiredImprovement(kpi, baseline, target);
-  if (shareMethod === 'CUSTOM') await assertChildShare(parentAssignmentId, contract.officeId, improvement);
+  // What is shared between offices is the target, and only a KPI that can be divided is tracked
+  const share = isDivisible(kpi) ? numericValue(kpi, target) : null;
+  if (shareMethod === 'CUSTOM') await assertChildShare(parentAssignmentId, contract.officeId, share);
   const fields = {
     parentAssignmentId,
     sourceAssignmentId: source?.id ?? null,
@@ -209,7 +225,7 @@ export const createAssignment = async (contractId, data = {}, actor) => {
       });
   if (shareContext) {
     await applyShareMethod(shareContext, shareMethod, personId, assignment.id);
-    if (shareMethod !== 'FULL') await recordChildShare(parentAssignmentId, contract.officeId, assignment.id, improvement, personId);
+    if (shareMethod !== 'FULL') await recordChildShare(parentAssignmentId, contract.officeId, assignment.id, share, personId);
   }
   await auditAction(actor, {
     action: 'ASSIGNMENT_CREATED',
@@ -252,8 +268,8 @@ export const updateAssignment = async (id, data = {}, actor) => {
   const weight = data.weight === undefined ? undefined : parseWeight(data.weight);
   if (Object.keys(update).length === 0 && !baseline && !target && weight === undefined && data.shareMethod === undefined) throw badRequest('No updatable fields provided');
 
-  const improvement = requiredImprovement(assignment.kpi, baseline ?? before, target ?? targetBefore);
-  if (shareMethod === 'CUSTOM') await assertChildShare(assignment.parentAssignmentId, assignment.contract.officeId, improvement);
+  const share = isDivisible(assignment.kpi) ? numericValue(assignment.kpi, target ?? targetBefore) : null;
+  if (shareMethod === 'CUSTOM') await assertChildShare(assignment.parentAssignmentId, assignment.contract.officeId, share);
   const updated = await prisma.$transaction(async (tx) => {
     if (baseline) await tx.kpiBaseline.update({ where: { id: before.id }, data: { ...baseline, verifiedByPersonId: null, verifiedAt: null } });
     if (target) await tx.kpiTarget.update({ where: { id: targetBefore.id }, data: target });
@@ -262,7 +278,7 @@ export const updateAssignment = async (id, data = {}, actor) => {
   });
   if (shareContext) {
     await applyShareMethod(shareContext, shareMethod, actor.personId, assignment.id);
-    if (shareMethod !== 'FULL') await recordChildShare(assignment.parentAssignmentId, assignment.contract.officeId, assignment.id, improvement, actor.personId);
+    if (shareMethod !== 'FULL') await recordChildShare(assignment.parentAssignmentId, assignment.contract.officeId, assignment.id, share, actor.personId);
   }
   await auditAction(actor, {
     action: 'ASSIGNMENT_UPDATED',
@@ -283,7 +299,7 @@ export const updateAssignment = async (id, data = {}, actor) => {
 export const flagAssignment = async (id, { note } = {}, actor) => {
   const assignment = await getAssignmentOrThrow(id);
   await assertEditableYear(assignment);
-  await assertWorksOnContract(actor, PERMISSIONS.CONTRACT_ACKNOWLEDGE, assignment.contract);
+  await assertCanSignContract(actor, assignment.contract);
   if (assignment.contract.status !== 'SUBMITTED' || assignment.status !== 'SUBMITTED') throw conflict('KPIs can be flagged only while their contract is waiting for a signature');
 
   const reviewComment = note === null || note === undefined ? null : requireComment(note);

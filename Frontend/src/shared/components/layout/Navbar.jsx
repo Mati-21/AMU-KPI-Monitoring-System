@@ -13,7 +13,7 @@ import { api } from '../../api/axios';
 import { useMarkAllRead, useMarkRead, useNotificationList, useNotificationRealtime, useUnreadCount } from '../../../features/09-notifications/hooks/useNotifications';
 import { notificationLink } from '../../../features/09-notifications/lib/notificationLink';
 import { useMessagingRealtime, useUnreadMessagesCountQuery } from '../../../features/13-messaging/hooks/useMessaging';
-import { getFileUrl } from '../../lib/utils';
+import useBranding from '../../hooks/useBranding';
 
 const navLinks = ['About', 'Features', 'Benefits'];
 
@@ -24,10 +24,9 @@ const Navbar = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const user = useSelector((state) => state.auth.user);
-  const systemSettings = useSelector((state) => state.auth.systemSettings);
   const isAuthenticated = useSelector((state) => state.auth.isAuthenticated);
 
-  const logoUrl = getFileUrl(systemSettings?.systemLogo);
+  const { systemName, orgName, logoUrl } = useBranding();
 
   const location = useLocation();
   const profilePath = '/profile';
@@ -277,9 +276,9 @@ const Navbar = () => {
             {logoUrl ? <img src={logoUrl} alt="Logo" className="w-full h-full object-contain p-1" /> : <Layers className="w-6 h-6 text-primary" />}
           </div>
           <div className="flex flex-col -space-y-1">
-            <span className="font-extrabold text-foreground tracking-tight">{systemSettings?.displayName || 'AMU KPI System'}</span>
+            <span className="font-extrabold text-foreground tracking-tight">{systemName}</span>
             <span className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">
-              {systemSettings?.orgName || 'ArbaMinch University'}
+              {orgName}
             </span>
           </div>
         </Link>

@@ -4,14 +4,13 @@ import { GraduationCap } from 'lucide-react';
 import { navigationSections } from '../../../shared/config/navigation';
 import permissionUtils from '../../03-access-control/lib/permissionUtils';
 import { BASE_URL } from '../../../shared/api/axios';
-import { getFileUrl } from '../../../shared/lib/utils';
+import useBranding from '../../../shared/hooks/useBranding';
 
 const Sidebar = () => {
   const authUser = useSelector((state) => state.auth?.user);
-  const systemSettings = useSelector((state) => state.auth?.systemSettings);
   const userPermissions = useSelector((state) => state.auth?.user?.permissions || []);
 
-  const logoUrl = getFileUrl(systemSettings?.systemLogo);
+  const { systemName, orgName, logoUrl } = useBranding();
 
   const isSystemAdmin = permissionUtils.isSystemAdminRoleName(authUser?.roleName || authUser?.role);
   // The Super Admin needs Performance and Report too: to allow late submissions, reopen reports and read results
@@ -59,10 +58,10 @@ const Sidebar = () => {
             </div>
             <div className="text-center">
               <h2 className="font-bold text-[var(--sidebar-foreground)] text-xs uppercase leading-tight max-w-[180px]">
-                {systemSettings?.orgName || 'ArbaMinch University'}
+                {orgName}
               </h2>
               <p className="text-[10px] text-[var(--sidebar-muted)] font-bold tracking-tight mt-0.5">
-                {systemSettings?.displayName || 'AMU KPI SYSTEM'}
+                {systemName}
               </p>
             </div>
           </div>

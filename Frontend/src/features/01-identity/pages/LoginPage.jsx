@@ -4,15 +4,14 @@ import { useSelector } from 'react-redux';
 
 import kpiImage from '../../../assets/images/kpi.jpeg';
 import Navbar from '../../../shared/components/layout/Navbar';
-import { getFileUrl } from '../../../shared/lib/utils';
+import useBranding from '../../../shared/hooks/useBranding';
 import { ChangePasswordStep, MfaSetupStep } from '../components/login/AccountSetup';
 import { MfaCodeStep, PasswordStep } from '../components/login/LoginSteps';
 import { useLogin } from '../hooks/useLogin';
 
 const SignIn = () => {
-  const systemSettings = useSelector((state) => state.auth.systemSettings);
   const isMaintenance = useSelector((state) => state.auth.isMaintenance);
-  const logoUrl = getFileUrl(systemSettings?.systemLogo);
+  const { systemName, orgName, logoUrl } = useBranding();
   const { step, mfaSetupRequired, restart, signIn, changePassword, verifySetupCode, verifyCode } = useLogin();
 
   if (step === 'change-password') return <ChangePasswordStep mutation={changePassword} onCancel={restart} mfaSetupRequired={mfaSetupRequired} />;
@@ -31,8 +30,8 @@ const SignIn = () => {
                 {logoUrl ? <img src={logoUrl} alt="System Logo" className="w-full h-full object-contain" /> : <Mail className="w-8 h-8 text-primary" />}
               </div>
               <div>
-                <h2 className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-tight">{systemSettings?.orgName || 'ArbaMinch University'}</h2>
-                <h1 className="text-lg font-black text-foreground tracking-tight mt-1">{systemSettings?.displayName || 'KPI Monitoring System'}</h1>
+                <h2 className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-tight">{orgName}</h2>
+                <h1 className="text-lg font-black text-foreground tracking-tight mt-1">{systemName}</h1>
               </div>
             </div>
 

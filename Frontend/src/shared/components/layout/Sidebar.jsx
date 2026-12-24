@@ -1,4 +1,5 @@
 import { useState } from "react";
+import useBranding from "../../hooks/useBranding";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -45,6 +46,7 @@ const navGroups = [
 ];
 
 const Sidebar = () => {
+  const { orgName, systemName } = useBranding();
   const navigate = useNavigate();
   const location = useLocation();
   const activeItem = navGroups.flatMap(g => g.items).find(i => i.path === location.pathname)?.label || "Dashboard";
@@ -59,9 +61,9 @@ const Sidebar = () => {
           </div>
           <div>
             <h2 className="text-sm font-bold text-[var(--sidebar-foreground)] leading-tight">
-              ArbaMinch University
+              {orgName}
             </h2>
-            <p className="text-xs text-[var(--sidebar-muted)]">AMU KPI SYSTEM</p>
+            <p className="text-xs text-[var(--sidebar-muted)]">{systemName}</p>
           </div>
         </div>
       </div>

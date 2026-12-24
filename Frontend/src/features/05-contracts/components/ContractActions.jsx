@@ -75,7 +75,7 @@ const ContractActions = ({ contract }) => {
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        {isSelf && can('contract:acknowledge') && status === 'DRAFT' && (
+        {isSelf && canReceive(contract) && status === 'DRAFT' && (
           <Button type="button" size="sm" onClick={() => setConfirming('selfSign')}>
             Approve and Sign
           </Button>
@@ -91,7 +91,7 @@ const ContractActions = ({ contract }) => {
             Delete Draft
           </Button>
         )}
-        {canReceive(can, contract) && status === 'SUBMITTED' && (
+        {canReceive(contract) && status === 'SUBMITTED' && (
           <>
             <Button type="button" size="sm" disabled={flagged > 0} title={flagged > 0 ? 'Remove the flags to sign' : undefined} onClick={() => setConfirming('sign')}>
               Accept and Sign
@@ -102,6 +102,8 @@ const ContractActions = ({ contract }) => {
           </>
         )}
       </div>
+
+      {!isSelf && status === 'SUBMITTED' && !canReceive(contract) && <p className="text-sm text-muted-foreground">Waiting for {holder} to sign it or send it back.</p>}
 
       <ConfirmDialog open={deleting} onClose={closeDelete} title="Delete Contract" description={`Delete the draft contract for ${holder} with all its KPI lines? It was never assigned, so nothing is lost but the draft. This cannot be undone.`} onConfirm={confirmDelete} error={remove.error} pending={remove.isPending} />
       {confirming && <ConfirmDialog open onClose={closeConfirm} title={confirms[confirming].title} description={confirms[confirming].description} onConfirm={confirm} error={step.error} pending={step.isPending} confirmLabel={confirms[confirming].confirmLabel} confirmVariant="default" />}

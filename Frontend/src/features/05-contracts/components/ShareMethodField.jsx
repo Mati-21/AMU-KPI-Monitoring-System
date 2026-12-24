@@ -10,8 +10,8 @@ const ShareMethodField = ({ parent, fromOffice, value, onChange }) => {
   const hint = sharing.locked
     ? `${fromOffice.name} shares this KPI ${SHARE_METHOD_WORDS[sharing.method].toLowerCase()}, because a contract holding it was already sent. Every office below gets it the same way.`
     : sharing.divisible
-      ? 'Equally divides the improvement, Fully gives each office all of it, Custom lets you set the target. Once a contract with this KPI is sent, the choice stays for every office below.'
-      : 'This KPI cannot be divided, so it is shared fully or with custom targets. Once a contract with this KPI is sent, the choice stays for every office below.';
+      ? 'Equally divides the target between the offices below, Fully gives each office the same target, Custom lets you set each target yourself. The targets of the offices below add up to the target above. Once a contract with this KPI is sent, the choice stays for every office below.'
+      : 'This KPI cannot be divided between offices, so every office below gets the same target as the office above.';
 
   return (
     <Field label="How the Target Is Shared" required group hint={hint}>

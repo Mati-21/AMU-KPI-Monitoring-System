@@ -214,6 +214,7 @@ model Person {
   contractsSigned         PerformanceContract[]      @relation("ContractSigner")
   personalContracts       PerformanceContract[]      @relation("ContractPerson")
   contractsApproved       PerformanceContract[]      @relation("ContractApprover")
+  contractsCreated        PerformanceContract[]      @relation("ContractCreator")
   assignmentsCreated      KpiAssignment[]            @relation("AssignmentCreator")
   assignmentsApproved     KpiAssignment[]            @relation("AssignmentApprover")
   assignmentsAcknowledged KpiAssignment[]            @relation("AssignmentAcknowledger")
@@ -679,6 +680,8 @@ model PerformanceContract {
   approvedByPersonId  String?        @map("approved_by_person_id") @db.Uuid
   approvedAt          DateTime?      @map("approved_at") @db.Timestamptz(6)
   reviewComment       String?        @map("review_comment")
+  // Who built the contract. Where separate approvers are required, they cannot also sign or reject it
+  createdByPersonId   String?        @map("created_by_person_id") @db.Uuid
   createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
   fiscalYear      FiscalYear @relation(fields: [fiscalYearId], references: [id])
@@ -687,6 +690,7 @@ model PerformanceContract {
   person          Person?    @relation("ContractPerson", fields: [personId], references: [id])
   signedBy        Person?    @relation("ContractSigner", fields: [signedByPersonId], references: [id])
   approvedBy      Person?    @relation("ContractApprover", fields: [approvedByPersonId], references: [id])
+  createdBy       Person?    @relation("ContractCreator", fields: [createdByPersonId], references: [id])
 
   assignments KpiAssignment[]
   reports     PerformanceReport[]
@@ -699,6 +703,7 @@ model PerformanceContract {
   @@index([officeId])
   @@index([assigningOfficeId])
   @@index([personId])
+  @@index([createdByPersonId])
   @@map("performance_contract")
 }
 

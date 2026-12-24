@@ -5,7 +5,8 @@ import { badRequest, conflict, forbidden, notFound } from '../../utils/httpError
 import { parseDate, parseUuid, requireString } from '../../utils/validation.js';
 
 /**
- * Module 04 — Fiscal years. Status moves PLANNING -> ACTIVE -> CLOSED; only a Super Admin can reopen a closed year.
+ * Module 04 — Fiscal years. Status moves PLANNING -> ACTIVE -> CLOSED, and back: an active year can return to planning,
+ * and a closed one can be reopened.
  * A CLOSED year is read-only: modules that write year data call assertFiscalYearOpen() first.
  */
 
@@ -132,21 +133,43 @@ export const closeFiscalYear = async (id, { reason } = {}, actor) => {
 };
 
 /**
- * Reopen a closed year, making its data editable again. Super Admin only, and the reason is kept in the audit trail.
- * Only one year can be active, so the current active year must be closed first.
+ * Reopen a closed year, making its data editable again. The reason is kept in the audit trail.
+ * Only one year can be active, so the current active year must be closed (or returned to planning) first.
  */
 export const reopenFiscalYear = async (id, { reason } = {}, actor) => {
-  if (!actor.access.isSuperAdmin) throw forbidden('Only a Super Admin can reopen a closed fiscal year');
+  assertGlobal(actor);
   const existing = await getFiscalYearOrThrow(id);
   if (existing.status !== 'CLOSED') throw conflict(`Only a closed year can be reopened; "${existing.name}" is ${existing.status}`);
   const cleanReason = requireString(reason, 'reason');
 
   const active = await prisma.fiscalYear.findFirst({ where: { status: 'ACTIVE' } });
-  if (active) throw conflict(`Close the active fiscal year "${active.name}" first`);
+  if (active) throw conflict(`"${active.name}" is the active fiscal year. Close it, or return it to planning, first`);
 
   const fiscalYear = await prisma.fiscalYear.update({ where: { id: existing.id }, data: { status: 'ACTIVE' } });
   await auditAction(actor, {
     action: 'FISCAL_YEAR_REOPENED',
+    entityType: 'fiscal_year',
+    entityId: existing.id,
+    oldValues: { status: existing.status },
+    newValues: { status: fiscalYear.status },
+    reason: cleanReason,
+  });
+  return fiscalYear;
+};
+
+/**
+ * Send the active year back to planning, for example when it went live too early. Nothing is deleted: its contracts,
+ * reports and results stay as they are, but they cannot be worked on until the year is activated again.
+ */
+export const returnFiscalYearToPlanning = async (id, { reason } = {}, actor) => {
+  assertGlobal(actor);
+  const existing = await getFiscalYearOrThrow(id);
+  if (existing.status !== 'ACTIVE') throw conflict(`Only the active year can return to planning; "${existing.name}" is ${existing.status}`);
+  const cleanReason = requireString(reason, 'reason');
+
+  const fiscalYear = await prisma.fiscalYear.update({ where: { id: existing.id }, data: { status: 'PLANNING' } });
+  await auditAction(actor, {
+    action: 'FISCAL_YEAR_RETURNED_TO_PLANNING',
     entityType: 'fiscal_year',
     entityId: existing.id,
     oldValues: { status: existing.status },
@@ -166,4 +189,4 @@ export const assertFiscalYearActive = async (fiscalYearId) => {
   return fiscalYear;
 };
 
-export default { assertFiscalYearOpen, assertFiscalYearActive, listFiscalYears, createFiscalYear, updateFiscalYear, activateFiscalYear, closeFiscalYear, reopenFiscalYear };
+export default { assertFiscalYearOpen, assertFiscalYearActive, listFiscalYears, createFiscalYear, updateFiscalYear, activateFiscalYear, closeFiscalYear, reopenFiscalYear, returnFiscalYearToPlanning };

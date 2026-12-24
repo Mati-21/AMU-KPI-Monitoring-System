@@ -20,6 +20,7 @@ import {
 import kpiImage from "../../../assets/images/kpi.jpeg";
 import { useEffect } from "react";
 import Navbar from "../../../shared/components/layout/Navbar";
+import useBranding from "../../../shared/hooks/useBranding";
 
 const features = [
   {
@@ -61,6 +62,8 @@ const stats = [
 ];
 
 const Landing = () => {
+  const { orgName, systemName } = useBranding();
+  const university = orgName || "the university";
   const location = useLocation();
 
   useEffect(() => {
@@ -87,10 +90,12 @@ const Landing = () => {
         <div className="max-w-7xl mx-auto px-6 relative">
           <div className="grid lg:grid-cols-2 gap-16 items-center">
             <div className="space-y-8  animate-fade-in-up">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-accent text-accent-foreground text-xs font-medium border border-primary/10">
-                <Zap className="w-3.5 h-3.5" />
-                Arba Minch University
-              </div>
+              {orgName && (
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-accent text-accent-foreground text-xs font-medium border border-primary/10">
+                  <Zap className="w-3.5 h-3.5" />
+                  {orgName}
+                </div>
+              )}
               <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-bold text-foreground leading-[1.1] tracking-tight text-wrap-balance">
                 Driving Institutional{" "}
                 <span className="text-primary">Excellence</span> Through Smart
@@ -196,7 +201,7 @@ const Landing = () => {
                 About the System
               </div>
               <h2 className="text-3xl font-bold text-foreground tracking-tight leading-[1.15]">
-                Built for Arba Minch University's pursuit of academic excellence
+                Built for {university}'s pursuit of academic excellence
               </h2>
               <p className="text-muted-foreground leading-relaxed">
                 The KPI Management System was developed to address the growing
@@ -395,7 +400,7 @@ const Landing = () => {
             Ready to transform your performance management?
           </h2>
           <p className="text-muted-foreground leading-relaxed max-w-xl mx-auto">
-            Join Arba Minch University in building a culture of measurable
+            Join {university} in building a culture of measurable
             excellence.
           </p>
           <div className="flex justify-center gap-4 pt-2">
@@ -414,7 +419,7 @@ const Landing = () => {
       {/* Footer */}
       <footer className="border-t border-border/60 py-8">
         <div className="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-muted-foreground">
-          <span>© 2026 Arba Minch University. All rights reserved.</span>
+          <span>© {new Date().getFullYear()} {orgName || systemName}. All rights reserved.</span>
           <div className="flex gap-8">
             <a href="#" className="hover:text-primary transition-colors relative group py-1">
               Privacy

@@ -9,6 +9,7 @@ import { auditAction, logActivity } from '../../../utils/auditLogger.js';
 import { isActiveToday } from '../../../utils/dates.js';
 import { badRequest, forbidden, notFound, unauthorized } from '../../../utils/httpError.js';
 import { parseUuid } from '../../../utils/validation.js';
+import { getSetting } from '../../10-system-governance/system.service.js';
 
 export const MIN_PASSWORD_LENGTH = 8;
 
@@ -227,7 +228,8 @@ export const generateMfaSetup = async ({ accountId }) => {
   if (account.mfaEnabled) throw badRequest('Two-Factor Authentication is already enabled. Disable it before setting it up again.');
 
   const secret = generateSecret();
-  const otpauth = generateURI({ issuer: 'AMU KPI Monitoring', label: account.person?.email || account.username, secret });
+  // The authenticator app lists the account under the system name set in Configuration
+  const otpauth = generateURI({ issuer: (await getSetting('branding', 'system_name')) || 'KPI Monitoring System', label: account.person?.email || account.username, secret });
   const qrCodeDataUrl = await QRCode.toDataURL(otpauth);
 
   await prisma.userAccount.update({ where: { id: accountId }, data: { mfaSecret: secret } });

@@ -28,6 +28,14 @@ export const useContract = (id) =>
     enabled: Boolean(id),
   });
 
+// One KPI of a contract in full: what it is, what it was given, where it came from and how it changed
+export const useAssignment = (id) =>
+  useQuery({
+    queryKey: [...queryKeys.contracts.all, 'assignment', id],
+    queryFn: () => api.get(`/assignments/${id}`).then(unwrap),
+    enabled: Boolean(id),
+  });
+
 export const useRejections = (fiscalYearId) =>
   useQuery({
     queryKey: queryKeys.contracts.rejections(fiscalYearId),
@@ -73,7 +81,7 @@ export const useContractStep = () => useContractAction(({ id, step, values }) =>
 export const useAssignmentStep = () => useContractAction(({ id, step, values }) => api.patch(`/assignments/${id}/${step}`, values ?? {}).then(unwrap));
 
 // How much of a received KPI the office does itself
-export const useKeepPart = () => useContractAction(({ id, amount, personId }) => api.put(`/assignments/${id}/kept`, { amount, ...(personId && { personId }) }).then(unwrap));
+export const useKeepPart = () => useContractAction(({ id, amount, keep, personId }) => api.put(`/assignments/${id}/kept`, { ...(amount !== undefined && { amount }), ...(keep !== undefined && { keep }), ...(personId && { personId }) }).then(unwrap));
 
 // Checking a file changes nothing, so it refreshes nothing
 export const useCheckContractImport = () => useMutation({ mutationFn: ({ id, rows }) => api.post(`/contracts/${id}/kpi-import`, { rows, dryRun: true }).then(unwrap) });

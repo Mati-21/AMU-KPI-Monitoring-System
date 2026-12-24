@@ -4,6 +4,7 @@ import LandingPage from '../features/00-landing/pages/LandingPage';
 
 import ContractKpiImportPage from '../features/05-contracts/pages/ContractKpiImportPage';
 import ContractPage from '../features/05-contracts/pages/ContractPage';
+import KpiDetailPage from '../features/05-contracts/pages/KpiDetailPage';
 import KpiAllocationPage from '../features/05-contracts/pages/KpiAllocationPage';
 import MyContractPage from '../features/05-contracts/pages/MyContractPage';
 import SignIn from '../features/01-identity/pages/LoginPage';
@@ -73,6 +74,8 @@ function App() {
                     {/* Anyone signed in: someone with a staff contract opens their own reports, and the server decides who sees which */}
                     <Route path="/reports/:reportId" element={<ReportPage />} />
                     <Route path="/my-contract" element={<MyContractPage />} />
+                    {/* One KPI of a contract; the server decides who may see it, so a staff member opens theirs too */}
+                    <Route path="/contracts/:contractId/kpi/:assignmentId" element={<KpiDetailPage />} />
                     {/* Older addresses of the performance pages */}
                     <Route path="/reports" element={<Navigate to="/performance" replace />} />
                     <Route path="/assigned-kpis" element={<Navigate to="/performance" replace />} />

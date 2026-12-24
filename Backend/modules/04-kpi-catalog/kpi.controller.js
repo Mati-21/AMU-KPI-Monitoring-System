@@ -11,6 +11,7 @@ export const createFiscalYear = async (req, res) => send(res, await fiscalYearSe
 export const updateFiscalYear = async (req, res) => send(res, await fiscalYearService.updateFiscalYear(req.params.id, req.body || {}, actorOf(req)));
 export const activateFiscalYear = async (req, res) => send(res, await fiscalYearService.activateFiscalYear(req.params.id, actorOf(req)));
 export const closeFiscalYear = async (req, res) => send(res, await fiscalYearService.closeFiscalYear(req.params.id, req.body || {}, actorOf(req)));
+export const returnFiscalYearToPlanning = async (req, res) => send(res, await fiscalYearService.returnFiscalYearToPlanning(req.params.id, req.body || {}, actorOf(req)));
 export const reopenFiscalYear = async (req, res) => send(res, await fiscalYearService.reopenFiscalYear(req.params.id, req.body || {}, actorOf(req)));
 
 // ===== Themes =====

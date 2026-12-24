@@ -11,7 +11,8 @@ import {
   ASSIGNMENT_INCLUDE,
   PERSON_REF,
   assertAuthorityFromAbove,
-  assertWorksOnContract,
+  assertCanSignContract,
+  canSignContract,
   contractHomeOffices,
   isOwnStaffContract,
   isStaffContract,
@@ -39,6 +40,7 @@ const CONTRACT_INCLUDE = {
   office: OFFICE_REF,
   assigningOffice: OFFICE_REF,
   person: PERSON_REF,
+  createdBy: PERSON_REF,
   fiscalYear: { select: { id: true, name: true, status: true } },
 };
 const fullName = (person) => [person.firstName, person.middleName, person.lastName].filter(Boolean).join(' ');
@@ -113,7 +115,7 @@ export const listContracts = async ({ fiscalYearId, officeId, status, mine } = {
   const ownOfficeIds = new Set(placements.map((placement) => placement.officeId));
   const visible = [];
   for (const contract of contracts) {
-    if (await canSeeContract(actor, contract)) visible.push({ ...contract, direction: directionFor(contract, ownOfficeIds, actor) });
+    if (await canSeeContract(actor, contract)) visible.push({ ...contract, direction: directionFor(contract, ownOfficeIds, actor), canSign: await canSignContract(actor, contract) });
   }
   return visible;
 };
@@ -151,7 +153,7 @@ export const getContractById = async (id, actor) => {
   for (const assignment of assignments) {
     if (await canSeeAssignment(actor, contract, assignment.status)) visible.push({ ...formatAssignment(assignment), sharing: sharing.get(assignment.id) });
   }
-  return { ...contract, isMine: isOwnStaffContract(actor, contract), ...weightSummary(contract, assignments.filter((a) => a.status !== 'CANCELLED')), assignments: visible };
+  return { ...contract, isMine: isOwnStaffContract(actor, contract), canSign: await canSignContract(actor, contract), ...weightSummary(contract, assignments.filter((a) => a.status !== 'CANCELLED')), assignments: visible };
 };
 
 // ===== Workflow =====
@@ -211,7 +213,7 @@ const createStaffContract = async (yearId, personId, requestedOfficeId, actor, {
   if (existing) throw conflict(`${fullName(person)} already has a contract in ${office.name} for this fiscal year`);
 
   const contract = await prisma.performanceContract.create({
-    data: { fiscalYearId: yearId, officeId: office.id, assigningOfficeId: office.id, personId, requiredTotalWeight: await getSetting('kpi', 'contract_total_weight') },
+    data: { fiscalYearId: yearId, officeId: office.id, assigningOfficeId: office.id, personId, createdByPersonId: actor.personId, requiredTotalWeight: await getSetting('kpi', 'contract_total_weight') },
     include: CONTRACT_INCLUDE,
   });
   await auditAction(actor, { action: 'CONTRACT_CREATED', entityType: 'performance_contract', entityId: contract.id, newValues: { fiscalYearId: yearId, officeId: office.id, personId } });
@@ -246,7 +248,7 @@ export const createContract = async ({ fiscalYearId, officeId, personId } = {}, 
   if (existing) throw conflict(`${office.name} already has a contract for this fiscal year`);
 
   const contract = await prisma.performanceContract.create({
-    data: { fiscalYearId: yearId, officeId: office.id, assigningOfficeId, requiredTotalWeight: await getSetting('kpi', 'contract_total_weight') },
+    data: { fiscalYearId: yearId, officeId: office.id, assigningOfficeId, createdByPersonId: actor.personId, requiredTotalWeight: await getSetting('kpi', 'contract_total_weight') },
     include: CONTRACT_INCLUDE,
   });
   await auditAction(actor, {
@@ -304,7 +306,7 @@ export const assignContract = async (id, actor) => {
 export const rejectContract = async (id, { comment } = {}, actor) => {
   const contract = await getContractOrThrow(id);
   await assertFiscalYearActive(contract.fiscalYearId);
-  await assertWorksOnContract(actor, PERMISSIONS.CONTRACT_ACKNOWLEDGE, contract);
+  await assertCanSignContract(actor, contract);
   assertStatus(contract, 'SUBMITTED');
   const note = optionalString(comment, 'comment') ?? null;
   const flagged = await prisma.kpiAssignment.findMany({ where: FLAGGED(contract.id), select: { reviewComment: true, kpi: { select: { name: true } } } });
@@ -328,7 +330,7 @@ export const rejectContract = async (id, { comment } = {}, actor) => {
 export const signContract = async (id, actor) => {
   const contract = await getContractOrThrow(id);
   await assertFiscalYearActive(contract.fiscalYearId);
-  await assertWorksOnContract(actor, PERMISSIONS.CONTRACT_ACKNOWLEDGE, contract);
+  await assertCanSignContract(actor, contract);
   const isSelf = !contract.assigningOfficeId;
   assertStatus(contract, isSelf ? 'DRAFT' : 'SUBMITTED');
   if (isSelf) await assertComplete(contract);

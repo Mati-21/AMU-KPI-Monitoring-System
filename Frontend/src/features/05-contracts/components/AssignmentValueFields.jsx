@@ -2,7 +2,7 @@ import CustomSelect from '../../../shared/components/ui/CustomSelect';
 import { Input } from '../../../shared/components/ui/Input';
 import { Field } from '../../02-offices/components/FormParts';
 import { useScales } from '../../04-kpi-catalog/hooks/useCatalog';
-import { BASELINE_OPTIONS, usesLevels, usesParts } from '../lib/contractRules';
+import { BASELINE_OPTIONS, improvementPreview, usesLevels, usesParts } from '../lib/contractRules';
 import MeasureFields from './MeasureFields';
 
 /**
@@ -12,6 +12,8 @@ const AssignmentValueFields = ({ kpi, form, onChange, weightHint, targetNote }) 
   const { data: scales = [] } = useScales();
   const levels = scales.find((scale) => scale.id === kpi.scaleId)?.levels ?? [];
   const set = (key) => (value) => onChange({ ...form, [key]: value });
+  // A shared target is worked out for the office, so the improvement is shown from what the form holds either way
+  const improvement = targetNote ? null : improvementPreview(kpi, form);
 
   return (
     <>
@@ -43,6 +45,7 @@ const AssignmentValueFields = ({ kpi, form, onChange, weightHint, targetNote }) 
           <Input type="number" required min="0.01" max="100" step="any" value={form.weight} onChange={(event) => set('weight')(event.target.value)} />
         </Field>
       </div>
+      {improvement && <p className="text-xs text-muted-foreground">Improvement for this office: <span className="font-semibold text-foreground">{improvement.text}</span></p>}
     </>
   );
 };

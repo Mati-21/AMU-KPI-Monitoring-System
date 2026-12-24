@@ -31,10 +31,11 @@ export const personName = (person) => (person ? [person.firstName, person.middle
 export const holderName = (contract) => (isStaffContract(contract) ? personName(contract.person) : contract.office.name);
 
 /**
- * Whether the person signs a contract or flags its KPIs: on a staff contract only its person, on an office contract
- * whoever acknowledges for the office.
+ * Whether the person signs a contract or flags its KPIs. The backend decides, because only the receiving side may:
+ * the person a staff contract is for, or the receiving office itself, and never the office that sent it or, where
+ * separate approvers are required, the person who created it.
  */
-export const canReceive = (can, contract) => (isStaffContract(contract) ? Boolean(contract.isMine) : can('contract:acknowledge'));
+export const canReceive = (contract) => Boolean(contract.canSign);
 
 /**
  * What can be done to one KPI of a contract right now: the office above edits or cancels it while the contract is
@@ -42,7 +43,7 @@ export const canReceive = (can, contract) => (isStaffContract(contract) ? Boolea
  */
 export const assignmentActions = (can, assignment, contract, isClosed) => ({
   change: !isClosed && can('contract:manage') && isOpen(assignment),
-  flag: !isClosed && canReceive(can, contract) && contract.status === 'SUBMITTED' && assignment.status === 'SUBMITTED',
+  flag: !isClosed && canReceive(contract) && contract.status === 'SUBMITTED' && assignment.status === 'SUBMITTED',
 });
 export const isApproved = (assignment) => APPROVED_STATUSES.includes(assignment.status);
 export const rejectedRow = (record) => (record.status === 'REJECTED' ? REJECTED_ROW : '');
@@ -168,15 +169,28 @@ const round4 = (value) => Math.round(value * 10000) / 10000;
 
 /**
  * The ways the KPI above can be shared for an office below. Once a contract holding it was sent, only the way it was
- * sent. Equally needs a number or money KPI with an improvement and offices to divide it between.
+ * sent. Equally needs a number or money KPI with a target and offices to divide it between.
  */
+/**
+ * The way a KPI starts out being shared: the way already chosen or sent, otherwise Fully for a KPI that cannot be
+ * divided, and Custom for one that can.
+ */
+export const preferredShareMethod = (sharing) => {
+  if (!sharing) return '';
+  if (sharing.locked) return sharing.method;
+  if (!sharing.divisible) return 'FULL';
+  return sharing.method ?? 'CUSTOM';
+};
+
 export const shareMethodOptions = (sharing) => {
   if (!sharing) return [];
   if (sharing.locked) return [{ value: sharing.method, label: SHARE_METHOD_WORDS[sharing.method] }];
-  const canDivide = sharing.divisible && sharing.parentAmount > 0 && sharing.officesBelow.length > 0;
+  // A KPI that cannot be divided has one target for every office below, so Fully is its only way
+  if (!sharing.divisible) return [{ value: 'FULL', label: 'Fully - every office below gets the same target' }];
+  const canDivide = sharing.parentAmount > 0 && sharing.officesBelow.length > 0;
   return [
-    ...(canDivide ? [{ value: 'EQUAL', label: `Equally - the improvement divided between the ${sharing.officesBelow.length} offices below` }] : []),
-    { value: 'FULL', label: 'Fully - every office below gets the whole improvement' },
+    ...(canDivide ? [{ value: 'EQUAL', label: `Equally - the target divided between the ${sharing.officesBelow.length} offices below` }] : []),
+    { value: 'FULL', label: 'Fully - every office below gets the same target' },
     { value: 'CUSTOM', label: 'Custom - set the target yourself' },
   ];
 };
@@ -187,32 +201,37 @@ export const equalAmountFor = (sharing, officeId) => {
   return index < 0 ? null : equalShares(sharing.parentAmount, sharing.officesBelow.length)[index];
 };
 
-const baselineNumber = (kpi, form) => {
-  if (form.baselineStatus !== 'KNOWN') return null;
-  if (usesParts(kpi, form.baseline, true)) return Number(form.baseline.denominator) ? Number(form.baseline.numerator) / Number(form.baseline.denominator) : null;
-  return form.baseline.value === '' ? null : Number(form.baseline.value);
-};
-
 /**
- * The target an office gets when the KPI above is shared equally or fully, worked out as the server does: its own
- * baseline moved by its share, or the same target as above where no improvement can be worked out.
- * Null for Custom, where the target is entered.
+ * The target an office gets when the KPI above is shared equally or fully, worked out as the server does: its part of
+ * the target above, or the same target as above. Null for Custom, where the target is entered.
  */
 export const sharedTarget = (kpi, parent, method, form, officeId) => {
   if (!parent?.sharing || !method || method === 'CUSTOM') return null;
   const { sharing } = parent;
-  const sameAsAbove = usesLevels(kpi) || kpi.direction === 'MAINTAIN' || sharing.parentAmount === null || form.baselineStatus !== 'KNOWN';
-  if (sameAsAbove) return method === 'FULL' ? { text: `${measureText(kpi, parent.target)}, the same as the office above` } : { problem: 'Sharing equally needs a known baseline, because the target is the baseline plus the share.' };
+  if (method === 'FULL') return { text: `${measureText(kpi, parent.target, false)}, the same as the office above` };
 
-  const amount = method === 'EQUAL' ? equalAmountFor(sharing, officeId) : sharing.parentAmount;
+  const amount = equalAmountFor(sharing, officeId);
   if (amount === null) return { problem: 'This office is not an active office directly below, so it has no equal share.' };
-  const lower = kpi.direction === 'LOWER_IS_BETTER';
-  const share = measureText(kpi, { value: amount });
-  const start = baselineNumber(kpi, form);
-  if (start === null) return { text: `Your baseline ${lower ? 'minus' : 'plus'} ${share}`, amount };
-  const value = round4(lower ? start - amount : start + amount);
-  if (value < 0) return { problem: `Starting from ${round4(start)}, a reduction of ${amount} would go below zero.` };
-  return { text: `${measureText(kpi, { value })} (baseline ${measureText(kpi, { value: round4(start) })} ${lower ? '-' : '+'} share ${share})`, amount, value };
+  return { text: `${measureText(kpi, { value: amount }, false)}, its equal part of ${measureText(kpi, parent.target, false)}`, amount, value: amount };
+};
+
+/**
+ * What the office's own baseline and target make of the improvement, as the contract will show it: the target less the
+ * baseline, or the reverse where lower is better. Null where it cannot be worked out yet.
+ */
+export const improvementPreview = (kpi, form) => {
+  if (!['NUMBER', 'MONEY', 'PERCENTAGE', 'RATIO'].includes(kpi.measurementType)) return null;
+  const number = (measure) => {
+    if (usesParts(kpi, measure, true)) return Number(measure.denominator) ? Number(measure.numerator) / Number(measure.denominator) : null;
+    return measure.value === '' ? null : Number(measure.value);
+  };
+  const end = number(form.target);
+  if (end === null || Number.isNaN(end)) return null;
+  if (form.baselineStatus !== 'KNOWN') return { text: 'Not worked out, because the baseline is unknown.' };
+  const start = number(form.baseline);
+  if (start === null || Number.isNaN(start)) return null;
+  const value = round4(kpi.direction === 'LOWER_IS_BETTER' ? start - end : end - start);
+  return { text: `${measureText(kpi, { value }, false)} (${kpi.direction === 'LOWER_IS_BETTER' ? 'baseline less target' : 'target less baseline'})`, value };
 };
 
 /**
@@ -231,7 +250,7 @@ const startMeasure = (row) => ({ value: text(row?.value), numerator: text(row?.n
 // Below the top office the KPI starts from the way the office above already shares it, if it chose one
 export const defaultsForKpi = (kpi, parent) => ({
   reportingFrequencyId: parent?.reportingFrequencyId ?? kpi?.defaultFrequencyId ?? '',
-  ...(parent && { shareMethod: parent.sharing?.method ?? '' }),
+  ...(parent && { shareMethod: preferredShareMethod(parent.sharing) }),
   baselineStatus: 'KNOWN',
   justification: '',
   baseline: startMeasure(),
@@ -241,7 +260,7 @@ export const defaultsForKpi = (kpi, parent) => ({
 
 export const formFromAssignment = (assignment, parent) => ({
   reportingFrequencyId: assignment.reportingFrequencyId,
-  ...(parent && { shareMethod: parent.sharing?.method ?? 'CUSTOM' }),
+  ...(parent && { shareMethod: preferredShareMethod(parent.sharing) || 'CUSTOM' }),
   baselineStatus: assignment.baseline.baselineStatus === 'VERIFIED' ? 'KNOWN' : assignment.baseline.baselineStatus,
   justification: assignment.baseline.unknownJustification ?? '',
   baseline: startMeasure(assignment.baseline),

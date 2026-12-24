@@ -57,7 +57,7 @@ export const PasswordStep = ({ mutation }) => {
   return (
     <form onSubmit={submit} className="space-y-4">
       <StepTitle title="Sign In" />
-      <IconField id="identifier" label="Username or Email" icon={Mail} type="text" autoComplete="username" placeholder="you@amu.edu.et" value={identifier} onChange={(event) => setIdentifier(event.target.value)} />
+      <IconField id="identifier" label="Username or Email" icon={Mail} type="text" autoComplete="username" placeholder="you@example.edu" value={identifier} onChange={(event) => setIdentifier(event.target.value)} />
       <IconField id="password" label="Password" icon={Lock} type="password" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(event) => setPassword(event.target.value)} />
       <ErrorText error={mutation.error} />
       <SubmitButton pending={mutation.isPending} pendingText="Signing In...">

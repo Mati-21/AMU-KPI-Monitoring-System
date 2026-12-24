@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import * as kpiController from './kpi.controller.js';
-import { protect, requirePermission, requireSuperAdmin } from '../../middleware/authMiddleware.js';
+import { protect, requirePermission } from '../../middleware/authMiddleware.js';
 import { PERMISSIONS } from '../../config/permissions.js';
 
 const router = Router();
@@ -108,7 +108,7 @@ router.patch('/fiscal-years/:id/close', protect, canManage, kpiController.closeF
  * @swagger
  * /api/v1/fiscal-years/{id}/reopen:
  *   patch:
- *     summary: Reopen a closed year (Super Admin only). The active year must be closed first
+ *     summary: Reopen a closed year. The active year must be closed or returned to planning first
  *     tags: [KPI Catalog]
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
@@ -123,10 +123,32 @@ router.patch('/fiscal-years/:id/close', protect, canManage, kpiController.closeF
  *               reason: { type: string, example: Correction to an approved report }
  *     responses:
  *       200: { description: Reopened }
- *       403: { description: Not a Super Admin }
  *       409: { description: Year is not closed, or another year is active }
  */
-router.patch('/fiscal-years/:id/reopen', protect, requireSuperAdmin, kpiController.reopenFiscalYear);
+router.patch('/fiscal-years/:id/reopen', protect, canManage, kpiController.reopenFiscalYear);
+
+/**
+ * @swagger
+ * /api/v1/fiscal-years/{id}/planning:
+ *   patch:
+ *     summary: Send the active year back to planning. Its contracts and results stay, but cannot be worked on until it is activated again
+ *     tags: [KPI Catalog]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [reason]
+ *             properties:
+ *               reason: { type: string, example: Activated too early }
+ *     responses:
+ *       200: { description: Back in planning }
+ *       409: { description: Year is not active }
+ */
+router.patch('/fiscal-years/:id/planning', protect, canManage, kpiController.returnFiscalYearToPlanning);
 
 // ===== Themes =====
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, Check, Eye, EyeOff, KeyRound, Lock, ShieldCheck, Smartphone } from 'lucide-react';
 
 import { api } from '../../../../shared/api/axios';
+import useBranding from '../../../../shared/hooks/useBranding';
 import { apiErrorMessage } from '../../../../shared/lib/apiError';
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -255,6 +256,7 @@ const CodeBoxes = ({ value, onChange }) => {
 };
 
 export const MfaSetupStep = ({ mutation, onCancel }) => {
+  const { systemName } = useBranding();
   const [setup, setSetup] = useState(null);
   const [setupError, setSetupError] = useState(null);
   const [code, setCode] = useState('');
@@ -288,7 +290,7 @@ export const MfaSetupStep = ({ mutation, onCancel }) => {
         </div>
         <div className="min-w-0 space-y-2">
           <span className="inline-block rounded-full bg-primary/15 px-2.5 py-0.5 text-[11px] font-bold uppercase text-primary">Step 1: Scan</span>
-          <p className="text-sm font-semibold text-foreground">Add your AMU KPI Monitoring account.</p>
+          <p className="text-sm font-semibold text-foreground">Add your {systemName} account.</p>
           <p className="text-sm text-muted-foreground">Tap the + button in your app, then point your camera here.</p>
           <button type="button" onClick={() => setShowKey(!showKey)} className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
             <KeyRound className="h-3.5 w-3.5" />
